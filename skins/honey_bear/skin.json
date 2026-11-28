@@ -1,0 +1,81 @@
+{
+  "id": "honey_bear",
+  "label": "兽娘 · 熊娘",
+  "coat": "red",
+  "eye_mode": "anime",
+  "arm_mode": "sleeve_arm",
+  "arm_style": {
+    "upper_color": "#FFFDF7",
+    "lower_color": "#FFD86B",
+    "split_t": 0.42,
+    "bare_forearm": false,
+    "cuff_main": "#FFC845",
+    "cuff_trim": "#FFFDF7",
+    "accent_bow": "#F39C28",
+    "frilly": true,
+    "shoulder_radius": 9.4,
+    "mid_radius": 11.8,
+    "wrist_radius": 8.4,
+    "elbow_bend": 15.0
+  },
+  "ink_color": "#3E2A1C",
+  "mousepad_color": "#C98A2C",
+  "mousepad_trim_color": "#FFF3D6",
+  "tray_crop_box": [
+    0.16,
+    0.02,
+    0.68,
+    0.56
+  ],
+  "assets": {
+    "body_normal": "body_normal.png",
+    "body_happy": "body_happy.png",
+    "body_eyeless": "body_eyeless.png",
+    "shoulder_overlay": "shoulder_overlay.png",
+    "paw_down": "paw_down.png",
+    "paw_up": "paw_up.png"
+  },
+  "rig": {
+    "shiba_x": 92.0,
+    "shiba_y": 71.0,
+    "shiba_w": 222.0,
+    "shiba_h": 240.0,
+    "left_eye": [
+      185.43,
+      165.38
+    ],
+    "right_eye": [
+      222.43,
+      165.38
+    ],
+    "left_shoulder": [
+      178.03,
+      211.31
+    ],
+    "right_shoulder": [
+      228.9,
+      211.31
+    ],
+    "head_tilt_deg": 0.0,
+    "eye_scale": 0.85,
+    "pet_head": [
+      203.93,
+      153.0
+    ],
+    "pet_rx": 64.0,
+    "pet_ry": 54.0,
+    "pivot": [
+      203.93,
+      285.0
+    ],
+    "left_wrist": [
+      160.0,
+      232.0
+    ],
+    "right_wrist": [
+      246.0,
+      232.0
+    ],
+    "paw_scale": 0.96
+  }
+}

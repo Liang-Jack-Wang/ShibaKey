@@ -1,0 +1,81 @@
+{
+  "id": "squirrel_maid",
+  "label": "兽娘 · 松鼠娘",
+  "coat": "red",
+  "eye_mode": "anime",
+  "arm_mode": "sleeve_arm",
+  "arm_style": {
+    "upper_color": "#FFF9F1",
+    "lower_color": "#FAF0E4",
+    "split_t": 1.0,
+    "bare_forearm": false,
+    "cuff_main": "#6B4A3A",
+    "cuff_trim": "#FFF9F0",
+    "accent_bow": "#9E3B33",
+    "frilly": true,
+    "shoulder_radius": 8.6,
+    "mid_radius": 10.4,
+    "wrist_radius": 8.2,
+    "elbow_bend": 13.0
+  },
+  "ink_color": "#3B281E",
+  "mousepad_color": "#7D5A4A",
+  "mousepad_trim_color": "#F7E8D8",
+  "tray_crop_box": [
+    0.16,
+    0.02,
+    0.68,
+    0.56
+  ],
+  "assets": {
+    "body_normal": "body_normal.png",
+    "body_happy": "body_happy.png",
+    "body_eyeless": "body_eyeless.png",
+    "shoulder_overlay": "shoulder_overlay.png",
+    "paw_down": "paw_down.png",
+    "paw_up": "paw_up.png"
+  },
+  "rig": {
+    "shiba_x": 90.0,
+    "shiba_y": 72.0,
+    "shiba_w": 224.0,
+    "shiba_h": 240.0,
+    "left_eye": [
+      195.23,
+      146.54
+    ],
+    "right_eye": [
+      223.23,
+      146.54
+    ],
+    "left_shoulder": [
+      181.0,
+      202.15
+    ],
+    "right_shoulder": [
+      240.73,
+      202.15
+    ],
+    "head_tilt_deg": 0.0,
+    "eye_scale": 0.85,
+    "pet_head": [
+      209.23,
+      148.0
+    ],
+    "pet_rx": 64.0,
+    "pet_ry": 54.0,
+    "pivot": [
+      209.23,
+      285.0
+    ],
+    "left_wrist": [
+      160.0,
+      232.0
+    ],
+    "right_wrist": [
+      246.0,
+      232.0
+    ],
+    "paw_scale": 0.96
+  }
+}
