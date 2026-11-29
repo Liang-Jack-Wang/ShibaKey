@@ -525,7 +525,11 @@ def build_desk_layout(mouse_hand: str = "right") -> DeskLayoutV2:
     keys: dict[str, KeyCapSpec] = {}
     ordered: list[KeyCapSpec] = []
 
-    for row_idx, row_items in enumerate(_KEYBOARD_ROWS):
+    # Rotate the entire keyboard 180° so it faces the character seated across the desk:
+    # - Top row (row_idx=0, closest to character): Spacebar, modifiers, arrow keys
+    # - Bottom row (row_idx=4, closest to viewer): Bksp (left) ... 3 2 1 Esc (right)
+    # - Character's left-hand keys (Esc/Tab/QWER/ASDF) sit on viewer's RIGHT under the character's left hand.
+    for row_idx, row_items in enumerate(reversed(_KEYBOARD_ROWS)):
         f0 = row_fractions[row_idx]
         f1 = row_fractions[row_idx + 1]
         gap_f = 0.016
@@ -540,7 +544,7 @@ def build_desk_layout(mouse_hand: str = "right") -> DeskLayoutV2:
         w_at_y1 = (kb_top_w - 2 * pad_x) * (1.0 - rf1) + (kb_bot_w - 2 * pad_x) * rf1
 
         u_cursor = 0.0
-        for code, label, u_w, hand_tag, accent in row_items:
+        for code, label, u_w, hand_tag, accent in reversed(row_items):
             u_left = u_cursor + 0.06
             u_right = u_cursor + u_w - 0.06
             frac_l = u_left / total_units - 0.5

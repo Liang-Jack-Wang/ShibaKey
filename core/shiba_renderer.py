@@ -359,9 +359,21 @@ class ShibaV2Renderer:
         painter.drawPolygon(top_poly)
 
         if spec.code != "SPACE" and (len(spec.label) <= 1 or spec.u_w >= 1.25 or spec.code == "ESC"):
-            painter.setPen(QColor("#4A3828") if glow < 0.5 else QColor("#2D1504"))
-            painter.setFont(self._key_font if len(spec.label) <= 1 else self._key_mod_font)
-            painter.drawText(QRectF(spec.cx - half_tw, y0, spec.top_w, y1 - y0), Qt.AlignmentFlag.AlignCenter, spec.label)
+            # Render rotated keycap legend via vector QPainterPath (avoids Qt6 DirectWrite rotated glyph-cache leak
+            # into upright single-letter bubbles at fractional widget scales like 75% / 125%!).
+            painter.save()
+            painter.translate(spec.cx, 0.5 * (y0 + y1))
+            painter.rotate(180.0)
+            font = self._key_font if len(spec.label) <= 1 else self._key_mod_font
+            text_path = QPainterPath()
+            text_path.addText(0.0, 0.0, font, spec.label)
+            br = text_path.boundingRect()
+            if not br.isEmpty():
+                painter.translate(-br.center().x(), -br.center().y())
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#4A3828") if glow < 0.5 else QColor("#2D1504"))
+                painter.drawPath(text_path)
+            painter.restore()
 
     @staticmethod
     def _rounded_trapezoid_path(
@@ -496,35 +508,39 @@ class ShibaV2Renderer:
         painter.setBrush(QColor("#FFFBF4"))
         painter.drawRoundedRect(body_rect, 15.0, 16.0)
 
+        # Mouse faces the character (rotated 180°): rear palm dome is at TOP under the character's paw,
+        # while front click buttons & scroll wheel sit at BOTTOM facing forward toward the viewer!
         if state.mouse_left_down:
+            # Character's left-click button is on the viewer's RIGHT half of the front (lower) mouse body
             lp = QPainterPath()
-            lp.moveTo(mx - 0.5, my - h * 0.5 + 1.5)
-            lp.cubicTo(mx - 13.0, my - h * 0.5 + 1.5, mx - 14.8, my - 9.0, mx - 14.8, my - 1.5)
-            lp.lineTo(mx - 0.5, my - 1.5)
+            lp.moveTo(mx + 0.5, my + h * 0.5 - 1.5)
+            lp.cubicTo(mx + 13.0, my + h * 0.5 - 1.5, mx + 14.8, my + 9.0, mx + 14.8, my + 1.5)
+            lp.lineTo(mx + 0.5, my + 1.5)
             lp.closeSubpath()
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor("#FFB638"))
             painter.drawPath(lp)
 
         if state.mouse_right_down:
+            # Character's right-click button is on the viewer's LEFT half of the front (lower) mouse body
             rp = QPainterPath()
-            rp.moveTo(mx + 0.5, my - h * 0.5 + 1.5)
-            rp.cubicTo(mx + 13.0, my - h * 0.5 + 1.5, mx + 14.8, my - 9.0, mx + 14.8, my - 1.5)
-            rp.lineTo(mx + 0.5, my - 1.5)
+            rp.moveTo(mx - 0.5, my + h * 0.5 - 1.5)
+            rp.cubicTo(mx - 13.0, my + h * 0.5 - 1.5, mx - 14.8, my + 9.0, mx - 14.8, my + 1.5)
+            rp.lineTo(mx - 0.5, my + 1.5)
             rp.closeSubpath()
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor("#FFB638"))
             painter.drawPath(rp)
 
         painter.setPen(QPen(outline_ink, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(QPointF(mx - 14.2, my - 1.5), QPointF(mx + 14.2, my - 1.5))
-        painter.drawLine(QPointF(mx, my - h * 0.5 + 1.8), QPointF(mx, my - 1.5))
+        painter.drawLine(QPointF(mx - 14.2, my + 1.5), QPointF(mx + 14.2, my + 1.5))
+        painter.drawLine(QPointF(mx, my + 1.5), QPointF(mx, my + h * 0.5 - 1.8))
 
         wheel_col = QColor("#FF9100") if (state.wheel_pulse > 0.1 or state.mouse_middle_down) else QColor("#6E5D4F")
-        wheel_off = -1.4 * state.wheel_dir * state.wheel_pulse
+        wheel_off = 1.4 * state.wheel_dir * state.wheel_pulse
         painter.setPen(QPen(outline_ink, 1.2))
         painter.setBrush(wheel_col)
-        painter.drawRoundedRect(QRectF(mx - 2.6, my - 14.5 + wheel_off, 5.2, 8.8), 2.4, 2.4)
+        painter.drawRoundedRect(QRectF(mx - 2.6, my + 5.7 + wheel_off, 5.2, 8.8), 2.4, 2.4)
         painter.restore()
 
     @staticmethod

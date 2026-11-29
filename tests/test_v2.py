@@ -157,6 +157,20 @@ class ShibaV2Tests(unittest.TestCase):
         stl2.process_input_events([KeyInputEvent("F", True)])
         self.assertGreater(stl2.left_paw.slap_timer, 0.08)
 
+    def test_keyboard_faces_character_180_degree_layout(self) -> None:
+        for hand in ("right", "left"):
+            layout = build_desk_layout(mouse_hand=hand)
+            # Spacebar & bottom modifiers face the character (top row closest to character body)
+            self.assertEqual(layout.keys["SPACE"].row, 0)
+            self.assertEqual(layout.keys["ESC"].row, 4)
+            self.assertLess(layout.keys["SPACE"].cy, layout.keys["F"].cy)
+            self.assertLess(layout.keys["F"].cy, layout.keys["ESC"].cy)
+            # Character's left-hand keys (Esc/Q/A/LShift) sit on viewer's RIGHT; right-hand keys (Bksp/Enter/P) on viewer's LEFT
+            self.assertGreater(layout.keys["ESC"].cx, layout.keys["BACK"].cx)
+            self.assertGreater(layout.keys["Q"].cx, layout.keys["P"].cx)
+            self.assertGreater(layout.keys["A"].cx, layout.keys["ENTER"].cx)
+            self.assertGreater(layout.keys["LSHIFT"].cx, layout.keys["DELETE"].cx)
+
     def test_short_paw_reach_bounds_all_skins_and_hands(self) -> None:
         for skin, coat in (("classic_red", "red"), ("classic", "black"), ("classic", "white")):
             for hand in ("right", "left"):
@@ -295,7 +309,8 @@ class ShibaV2Tests(unittest.TestCase):
                 # Visible mousepad pixels on both left and right sides outside the 32px-wide mouse body
                 pad_left_px = img.pixelColor(int(round(layout.mouse_base_cx - 28)), int(round(layout.mouse_base_cy)))
                 pad_right_px = img.pixelColor(int(round(layout.mouse_base_cx + 28)), int(round(layout.mouse_base_cy)))
-                mouse_body_px = img.pixelColor(int(round(layout.mouse_base_cx)), int(round(layout.mouse_base_cy + 6)))
+                # Sample cream mouse button surface to the side of the forward-facing scroll wheel
+                mouse_body_px = img.pixelColor(int(round(layout.mouse_base_cx - 7)), int(round(layout.mouse_base_cy + 10)))
 
                 self.assertGreater(pad_left_px.alpha(), 240)
                 self.assertGreater(pad_right_px.alpha(), 240)
