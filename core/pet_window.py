@@ -38,6 +38,7 @@ HWND_NOTOPMOST = -2
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOACTIVATE = 0x0010
+SWP_FRAMECHANGED = 0x0020
 
 # Windows 11 DWM attributes to suppress any OS window border or drop-shadow box
 DWMWA_NCRENDERING_POLICY = 2
@@ -52,6 +53,80 @@ MOUSE_HAND_CHOICES: tuple[tuple[str, str], ...] = (
     ("right", "柴犬右手拿鼠标（鼠标在左 · 键盘在右，默认）"),
     ("left", "柴犬左手拿鼠标（键盘在左 · 鼠标在右）"),
 )
+
+
+def clamp_window_position(
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    screen_rects: list[tuple[int, int, int, int]],
+    anchor_point: tuple[int, int] | None = None,
+    scale: float = 1.0,
+) -> tuple[int, int]:
+    """Clamp window top-left (x, y) inside visible monitor work areas so it never sinks behind the taskbar or off-screen.
+
+    Outer monitor edges (including the bottom taskbar edge) clamp tightly so the character & keyboard remain
+    fully visible and grabbable, while shared multi-monitor seams remain open for smooth cross-screen dragging.
+    """
+    if not screen_rects:
+        return (x, y)
+
+    ax, ay = anchor_point if anchor_point is not None else (x + w // 2, y + h // 2)
+
+    def _dist_sq(rect: tuple[int, int, int, int]) -> int:
+        l, t, r, b = rect
+        dx = 0 if l <= ax <= r else (l - ax if ax < l else ax - r)
+        dy = 0 if t <= ay <= b else (t - ay if ay < t else ay - b)
+        return dx * dx + dy * dy
+
+    active = min(screen_rects, key=_dist_sq)
+    l, t, r, b = active
+
+    # Detect whether another monitor adjoins each edge so dragging across multi-monitor seams stays unrestricted
+    has_left = any(
+        o != active and o[2] <= l + 8 and o[3] > t and o[1] < b
+        for o in screen_rects
+    )
+    has_right = any(
+        o != active and o[0] >= r - 8 and o[3] > t and o[1] < b
+        for o in screen_rects
+    )
+    has_top = any(
+        o != active and o[3] <= t + 8 and o[2] > l and o[0] < r
+        for o in screen_rects
+    )
+    has_bottom = any(
+        o != active and o[1] >= b - 8 and o[2] > l and o[0] < r
+        for o in screen_rects
+    )
+
+    # Allow only the slim transparent canvas margin to touch outer screen/taskbar edges
+    pad_left = int(round(48 * scale))
+    pad_right = int(round(18 * scale))
+    pad_top = int(round(14 * scale))
+    pad_bottom = int(round(14 * scale))
+
+    min_x = l - pad_left
+    max_x = r - w + 1 + pad_right
+    min_y = t - pad_top
+    max_y = b - h + 1 + pad_bottom
+
+    if not has_left and not has_right:
+        x = max(min_x, min(max_x, x)) if min_x <= max_x else min_x
+    elif not has_left:
+        x = max(min_x, x)
+    elif not has_right:
+        x = min(max_x, x)
+
+    if not has_top and not has_bottom:
+        y = max(min_y, min(max_y, y)) if min_y <= max_y else min_y
+    elif not has_top:
+        y = max(min_y, y)
+    elif not has_bottom:
+        y = min(max_y, y)
+
+    return (x, y)
 
 
 def create_v2_tray_icon(coat: str = "red", skin: str = DEFAULT_SKIN) -> QIcon:
@@ -102,6 +177,11 @@ class ShibaV2Window(QWidget):
         self._config = config.sanitized()
         self._config_path = config_path
 
+        # Never start silently locked in click-through mode across restarts (prevents users getting trapped un-draggable!)
+        reset_stale_ct = self._config.click_through
+        if reset_stale_ct:
+            self._config.click_through = False
+
         if sys.platform == "win32":
             self._config.autostart = is_autostart_enabled()
 
@@ -118,9 +198,16 @@ class ShibaV2Window(QWidget):
         self._setup_window_flags()
         self._apply_geometry(initial=True)
         self._setup_tray()
+        self._connect_screen_signals()
+
+        if reset_stale_ct:
+            self._persist_config()
 
         if self._listener is not None:
-            self._listener.start()
+            try:
+                self._listener.start()
+            except Exception:
+                pass
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -151,21 +238,51 @@ class ShibaV2Window(QWidget):
         h = int(round(BASE_HEIGHT * self._config.scale))
         self.setFixedSize(w, h)
         if initial and self._config.window_x is not None and self._config.window_y is not None:
-            self.move(self._clamp_to_virtual_desktop(self._config.window_x, self._config.window_y, w, h))
+            clamped = self._clamp_to_virtual_desktop(self._config.window_x, self._config.window_y, w, h)
+            self.move(clamped)
+            if clamped.x() != self._config.window_x or clamped.y() != self._config.window_y:
+                self._config.window_x = clamped.x()
+                self._config.window_y = clamped.y()
+                self._persist_config()
         elif initial:
             self.reset_to_bottom_right(save=False)
 
-    def _clamp_to_virtual_desktop(self, x: int, y: int, w: int, h: int) -> QPoint:
+    def _connect_screen_signals(self) -> None:
+        app = QGuiApplication.instance()
+        if isinstance(app, QGuiApplication):
+            app.screenAdded.connect(self._on_screen_changed)
+            app.screenRemoved.connect(self._on_screen_changed)
+            app.primaryScreenChanged.connect(self._on_screen_changed)
+            for scr in app.screens():
+                scr.availableGeometryChanged.connect(self._on_screen_changed)
+
+    def _on_screen_changed(self, *_args) -> None:
+        pos = self.pos()
+        clamped = self._clamp_to_virtual_desktop(pos.x(), pos.y(), self.width(), self.height())
+        if clamped != pos:
+            self.move(clamped)
+            self._config.window_x = clamped.x()
+            self._config.window_y = clamped.y()
+            self._persist_config()
+
+    def _clamp_to_virtual_desktop(
+        self,
+        x: int,
+        y: int,
+        w: int,
+        h: int,
+        anchor: QPoint | None = None,
+    ) -> QPoint:
         screens = QGuiApplication.screens()
         if not screens:
             return QPoint(x, y)
-        vrect = screens[0].availableGeometry()
-        for scr in screens[1:]:
-            vrect = vrect.united(scr.availableGeometry())
-        return QPoint(
-            max(vrect.left() - w + 80, min(vrect.right() - 80, x)),
-            max(vrect.top() - 20, min(vrect.bottom() - 80, y)),
-        )
+        rects = []
+        for scr in screens:
+            g = scr.availableGeometry()
+            rects.append((g.left(), g.top(), g.right(), g.bottom()))
+        anchor_pt = (anchor.x(), anchor.y()) if anchor is not None else None
+        cx, cy = clamp_window_position(x, y, w, h, rects, anchor_point=anchor_pt, scale=self._config.scale)
+        return QPoint(cx, cy)
 
     def reset_to_bottom_right(self, save: bool = True) -> None:
         screen = QGuiApplication.primaryScreen()
@@ -200,6 +317,8 @@ class ShibaV2Window(QWidget):
         # Disable Windows 11 DWM border & shadow rectangle completely
         try:
             dwmapi = ctypes.windll.dwmapi
+            dwmapi.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+            dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
             nc_policy = ctypes.c_int(DWMNCRP_DISABLED)
             dwmapi.DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, ctypes.byref(nc_policy), ctypes.sizeof(nc_policy))
             corner_pref = ctypes.c_int(DWMWCP_DONOTROUND)
@@ -217,11 +336,19 @@ class ShibaV2Window(QWidget):
         user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style)
 
         insert_after = HWND_TOPMOST if self._config.always_on_top else HWND_NOTOPMOST
-        user32.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+        user32.SetWindowPos(
+            hwnd,
+            insert_after,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        )
 
     def _setup_tray(self) -> None:
         self._tray = QSystemTrayIcon(create_v2_tray_icon(self._config.coat, self._config.skin), self)
-        self._tray.setToolTip("急柴 ShibaKey V2 - 柴犬键鼠桌宠")
+        self._update_tray_tooltip()
         self._menu = self._build_menu()
         self._tray.setContextMenu(self._menu)
         self._tray.activated.connect(self._on_tray_activated)
@@ -366,9 +493,31 @@ class ShibaV2Window(QWidget):
         skins_dir.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(skins_dir)))
 
+    def _update_tray_tooltip(self) -> None:
+        if not hasattr(self, "_tray"):
+            return
+        if self._config.click_through:
+            self._tray.setToolTip("急柴 ShibaKey V2（鼠标穿透已开启 · 双击托盘恢复拖拽）")
+        else:
+            self._tray.setToolTip("急柴 ShibaKey V2 - 柴犬键鼠桌宠（双击托盘可召回）")
+
     def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        # Never silently lock the pet into click-through on double-click!
+        # Instead, double-clicking the tray icon always rescues the pet (disables click-through & brings it on-screen).
         if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
-            self._act_click_through.setChecked(not self._config.click_through)
+            was_ct = self._config.click_through
+            if was_ct:
+                self._act_click_through.setChecked(False)
+            self._on_screen_changed()
+            self.show()
+            self.raise_()
+            if was_ct:
+                self._tray.showMessage(
+                    "急柴 ShibaKey V2",
+                    "已关闭鼠标穿透，现在可以直接拖拽桌宠啦。",
+                    QSystemTrayIcon.MessageIcon.Information,
+                    2500,
+                )
 
     def _select_skin_descriptor(self, descriptor_id: str) -> None:
         desc = SKIN_REGISTRY.get(descriptor_id, SKIN_REGISTRY[DEFAULT_SKIN])
@@ -397,9 +546,18 @@ class ShibaV2Window(QWidget):
         self.update()
 
     def _set_click_through(self, enabled: bool) -> None:
-        self._config.click_through = enabled
+        changed = self._config.click_through != bool(enabled)
+        self._config.click_through = bool(enabled)
         self._apply_native_flags()
+        self._update_tray_tooltip()
         self._persist_config()
+        if changed and self._config.click_through and hasattr(self, "_tray") and self._tray.isVisible():
+            self._tray.showMessage(
+                "已开启鼠标穿透",
+                "点击将直达下层窗口（无法直接拖拽桌宠）。如需恢复拖拽，请双击或右键右下角托盘图标关闭。",
+                QSystemTrayIcon.MessageIcon.Information,
+                3500,
+            )
 
     def _set_show_bubbles(self, enabled: bool) -> None:
         self._config.show_bubbles = enabled
@@ -456,7 +614,10 @@ class ShibaV2Window(QWidget):
         self._config.today_date = self._state.today_date
         self._config.today_key_count = self._state.today_key_count
         self._state.counter_dirty = False
-        save_config(self._config, self._config_path)
+        try:
+            save_config(self._config, self._config_path)
+        except OSError:
+            pass
 
     def _quit_app(self) -> None:
         self.close()
@@ -527,7 +688,10 @@ class ShibaV2Window(QWidget):
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         if self._drag_offset is not None and (event.buttons() & Qt.MouseButton.LeftButton):
-            self.move(event.globalPosition().toPoint() - self._drag_offset)
+            gpos = event.globalPosition().toPoint()
+            raw = gpos - self._drag_offset
+            clamped = self._clamp_to_virtual_desktop(raw.x(), raw.y(), self.width(), self.height(), anchor=gpos)
+            self.move(clamped)
             event.accept()
             return
         super().mouseMoveEvent(event)
@@ -535,7 +699,10 @@ class ShibaV2Window(QWidget):
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and self._drag_offset is not None:
             self._drag_offset = None
-            pos = self.pos()
+            gpos = event.globalPosition().toPoint()
+            pos = self._clamp_to_virtual_desktop(self.pos().x(), self.pos().y(), self.width(), self.height(), anchor=gpos)
+            if pos != self.pos():
+                self.move(pos)
             self._config.window_x = pos.x()
             self._config.window_y = pos.y()
             self._persist_config()

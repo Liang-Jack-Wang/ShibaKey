@@ -32,7 +32,7 @@ from core.desk_layout import (
     resolve_skin_descriptor,
 )
 from core.input_listener import KeyInputEvent, MouseInputEvent
-from core.pet_window import ShibaV2Window
+from core.pet_window import ShibaV2Window, clamp_window_position
 from core.shiba_renderer import ShibaV2Renderer
 from core.shiba_state import ShibaV2State
 
@@ -579,6 +579,58 @@ class ShibaV2Tests(unittest.TestCase):
                 self.assertNotIn("cocoa", win._skin_actions)
                 self.assertEqual(win._config.skin, "classic_red")
                 self.assertEqual(win._state.skin_desc.id, "classic_red")
+
+    def test_window_position_clamps_above_taskbar_and_multi_monitor_dead_zones(self) -> None:
+        w, h = int(BASE_WIDTH), int(BASE_HEIGHT)
+        # Single 1920x1080 screen with 40px taskbar -> availableGeometry (0, 0, 1919, 1039)
+        single = [(0, 0, 1919, 1039)]
+        # Attempting to drag far below the taskbar clamps so the keyboard sits right above the taskbar!
+        cx, cy = clamp_window_position(600, 960, w, h, single, anchor_point=(800, 1035), scale=1.0)
+        self.assertEqual(cx, 600)
+        self.assertLessEqual(cy + h, 1039 + 1 + 14)
+        self.assertGreaterEqual(cy, 0 - 14)
+
+        # Attempting to drag past left/right/top outer borders stays firmly on-screen
+        cx_l, cy_t = clamp_window_position(-500, -300, w, h, single, scale=1.0)
+        self.assertGreaterEqual(cx_l, -48)
+        self.assertGreaterEqual(cy_t, -14)
+        cx_r, _ = clamp_window_position(2500, 400, w, h, single, scale=1.0)
+        self.assertLessEqual(cx_r + w, 1919 + 1 + 18)
+
+        # Dual monitors of unequal height: shorter left monitor (1920x1040), taller right monitor (1920x1400)
+        dual = [(0, 0, 1919, 1039), (1920, 0, 3839, 1399)]
+        # Dragging down on the shorter monitor must clamp at 1039 (NOT sink into dead zone below it!)
+        _, cy_left = clamp_window_position(400, 1200, w, h, dual, anchor_point=(600, 1030), scale=1.0)
+        self.assertLessEqual(cy_left + h, 1039 + 1 + 14)
+        # Dragging across the shared vertical seam between monitors remains unrestricted horizontally
+        cx_seam, _ = clamp_window_position(1760, 400, w, h, dual, anchor_point=(1900, 500), scale=1.0)
+        self.assertEqual(cx_seam, 1760)
+
+    def test_startup_clears_stale_click_through_and_tray_double_click_never_locks(self) -> None:
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "cfg.json"
+            win = ShibaV2Window(
+                ShibaV2Config(click_through=True),
+                config_path=cfg_path,
+                enable_input_listener=False,
+            )
+            self.addCleanup(win.close)
+            # Stale click_through=True from a prior session must reset to draggable on startup
+            self.assertFalse(win._config.click_through)
+            self.assertFalse(win._act_click_through.isChecked())
+
+            # Double-clicking tray icon must NEVER silently enable click-through!
+            win._on_tray_activated(QSystemTrayIcon.ActivationReason.DoubleClick)
+            self.assertFalse(win._config.click_through)
+
+            # When explicitly enabled via menu, double-clicking tray icon rescues & disables it!
+            win._act_click_through.setChecked(True)
+            self.assertTrue(win._config.click_through)
+            win._on_tray_activated(QSystemTrayIcon.ActivationReason.DoubleClick)
+            self.assertFalse(win._config.click_through)
+            self.assertFalse(win._act_click_through.isChecked())
 
 
 if __name__ == "__main__":

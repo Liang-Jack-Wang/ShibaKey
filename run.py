@@ -7,6 +7,8 @@ from ctypes import wintypes
 import json
 from pathlib import Path
 import sys
+import time
+import traceback
 
 ROOT_DIR = Path(__file__).resolve().parent
 if str(ROOT_DIR) not in sys.path:
@@ -31,25 +33,61 @@ class _SingleInstanceMutex:
         self._name = name
         self._handle: int | None = None
 
-    def acquire(self) -> bool:
+    def acquire(self, wait_secs: float = 0.8) -> bool:
         if sys.platform != "win32":
             return True
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
         kernel32.CreateMutexW.restype = wintypes.HANDLE
-        handle = kernel32.CreateMutexW(None, False, self._name)
-        if not handle:
-            return True
-        if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        deadline = time.monotonic() + max(0.0, wait_secs)
+        while True:
+            handle = kernel32.CreateMutexW(None, False, self._name)
+            if not handle:
+                return True
+            if ctypes.get_last_error() != ERROR_ALREADY_EXISTS:
+                self._handle = handle
+                return True
             kernel32.CloseHandle(handle)
-            return False
-        self._handle = handle
-        return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.1)
 
     def release(self) -> None:
         if sys.platform == "win32" and self._handle:
-            ctypes.windll.kernel32.CloseHandle(self._handle)
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+            kernel32.CloseHandle.restype = wintypes.BOOL
+            kernel32.CloseHandle(self._handle)
             self._handle = None
+
+
+def _log_startup_error(exc: BaseException) -> Path | None:
+    """Write crash traceback to %APPDATA%/ShibaKeyV2/crash.log and show a readable Windows alert."""
+    from core.config import get_default_config_dir
+
+    log_path: Path | None = None
+    try:
+        log_dir = get_default_config_dir()
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / "crash.log"
+        log_path.write_text(traceback.format_exc(), encoding="utf-8")
+    except OSError:
+        log_path = None
+
+    if sys.platform == "win32":
+        try:
+            user32 = ctypes.windll.user32
+            user32.MessageBoxW.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
+            detail = f"急柴 ShibaKey V2 启动遇到异常：\n{exc}"
+            if log_path is not None:
+                detail += f"\n\n错误日志已保存至：\n{log_path}"
+            user32.MessageBoxW(None, detail, "急柴 ShibaKey V2 启动提示", 0x10)
+        except Exception:
+            pass
+    return log_path
 
 
 def _run_smoke_test(report_path: Path | None) -> int:
@@ -111,20 +149,27 @@ def main() -> int:
     if not mutex.acquire():
         return 0
 
-    app = QApplication(sys.argv)
-    app.setQuitOnLastWindowClosed(False)
-    icon_file = get_assets_dir() / "shiba_app.ico"
-    if icon_file.is_file():
-        app.setWindowIcon(QIcon(str(icon_file)))
-
-    config = load_config()
-    window = ShibaV2Window(config=config)
-    window.show()
-
+    window = None
     try:
+        app = QApplication(sys.argv)
+        app.setQuitOnLastWindowClosed(False)
+        icon_file = get_assets_dir() / "shiba_app.ico"
+        if icon_file.is_file():
+            app.setWindowIcon(QIcon(str(icon_file)))
+
+        config = load_config()
+        window = ShibaV2Window(config=config)
+        window.show()
         return app.exec()
+    except Exception as exc:
+        _log_startup_error(exc)
+        return 1
     finally:
-        window.close()
+        if window is not None:
+            try:
+                window.close()
+            except Exception:
+                pass
         mutex.release()
 
 

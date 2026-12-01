@@ -217,7 +217,10 @@ class RawInputListener:
     def stop(self) -> None:
         self._stop_requested = True
         if sys.platform == "win32" and self._thread_id is not None:
-            ctypes.windll.user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
+            user32 = ctypes.windll.user32
+            user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            user32.PostThreadMessageW.restype = wintypes.BOOL
+            user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
         if self._thread is not None:
             self._thread.join(timeout=1.5)
         self._thread = None

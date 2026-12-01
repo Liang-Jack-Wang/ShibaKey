@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -124,13 +125,34 @@ def load_config(path: Path | None = None) -> ShibaV2Config:
         return ShibaV2Config()
 
 
-def save_config(config: ShibaV2Config, path: Path | None = None) -> None:
+def save_config(config: ShibaV2Config, path: Path | None = None) -> bool:
+    """Atomically persist config with brief Windows file-lock retries; returns False on unrecoverable I/O error."""
     target = path or get_default_config_path()
-    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return False
     clean = config.sanitized()
-    tmp = target.with_suffix(".tmp")
-    tmp.write_text(json.dumps(asdict(clean), ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(target)
+    payload = json.dumps(asdict(clean), ensure_ascii=False, indent=2)
+    tmp = target.with_name(f"{target.stem}.{os.getpid()}.tmp")
+    for attempt in range(3):
+        try:
+            tmp.write_text(payload, encoding="utf-8")
+            tmp.replace(target)
+            return True
+        except OSError:
+            if attempt < 2:
+                time.sleep(0.05)
+    try:
+        if tmp.exists():
+            tmp.unlink()
+    except OSError:
+        pass
+    try:
+        target.write_text(payload, encoding="utf-8")
+        return True
+    except OSError:
+        return False
 
 
 def build_autostart_command() -> str:
