@@ -20,7 +20,7 @@ VALID_SKINS = ("classic", "classic_red", "classic_black", "classic_white")
 DEFAULT_SKIN = "classic_red"
 VALID_COATS = ("red", "black", "white")
 VALID_MOUSE_HANDS = ("right", "left")
-VALID_SCALES = (0.75, 1.0, 1.25, 1.5)
+VALID_SCALES = (0.5, 0.75, 1.0, 1.25, 1.5)
 VALID_OPACITIES = (0.6, 0.8, 1.0)
 
 AUTOSTART_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"

@@ -632,6 +632,61 @@ class ShibaV2Tests(unittest.TestCase):
             self.assertFalse(win._config.click_through)
             self.assertFalse(win._act_click_through.isChecked())
 
+    def test_fifty_percent_scale_option_menu_sizing_and_render(self) -> None:
+        cfg = ShibaV2Config(scale=0.5).sanitized()
+        self.assertEqual(cfg.scale, 0.5)
+        self.assertEqual(ShibaV2Config(scale=0.1).sanitized().scale, 0.5)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "cfg.json"
+            win = ShibaV2Window(ShibaV2Config(scale=1.0), config_path=cfg_path, enable_input_listener=False)
+            self.addCleanup(win.close)
+            top = {a.text(): a for a in win._menu.actions() if a.text()}
+            scale_texts = [a.text() for a in top["缩放大小"].menu().actions() if a.text()]
+            self.assertEqual(scale_texts, ["50%", "75%", "100%", "125%", "150%"])
+
+            win._set_scale(0.5)
+            self.assertEqual(win._config.scale, 0.5)
+            self.assertEqual(win.width(), int(round(BASE_WIDTH * 0.5)))
+            self.assertEqual(win.height(), int(round(BASE_HEIGHT * 0.5)))
+            self.assertEqual(load_config(cfg_path).scale, 0.5)
+
+            # Verify 50% render has transparent corners and visible character
+            img = QImage(win.width(), win.height(), QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.transparent)
+            p = QPainter(img)
+            win._renderer.render(p, win._state, scale=0.5, opacity=1.0)
+            p.end()
+            self.assertEqual(img.pixelColor(2, 2).alpha(), 0)
+            body_sum = sum(img.pixelColor(x, y).alpha() for x in range(55, 155, 8) for y in range(35, 140, 8))
+            self.assertGreater(body_sum, 0)
+
+    def test_christmas_shiba_skin_loads_with_festive_theme_and_renders_clean(self) -> None:
+        ids = refresh_skins()
+        self.assertIn("christmas_shiba", ids)
+        desc = resolve_skin_descriptor("christmas_shiba")
+        self.assertEqual(desc.label, "经典黄柴 · 圣诞限定")
+        self.assertEqual(desc.eye_mode, "classic")
+        self.assertEqual(desc.arm_mode, "paw")
+        self.assertEqual(desc.keyboard_theme, "christmas")
+        self.assertEqual(desc.tail_asset, "tail.png")
+
+        rig = get_skin_rig("christmas_shiba")
+        self.assertTrue(rig.has_separate_tail)
+
+        renderer = ShibaV2Renderer()
+        for hand in ("right", "left"):
+            state = ShibaV2State(ShibaV2Config(skin="christmas_shiba", mouse_hand=hand), today_iso="2026-12-25")
+            state.process_input_events([KeyInputEvent("SPACE", True), MouseInputEvent(left_down=True)])
+            state.step(0.016)
+            img = render_image(renderer, state)
+            self.assertEqual(img.pixelColor(4, 4).alpha(), 0)
+            self.assertEqual(img.pixelColor(int(BASE_WIDTH) - 5, 4).alpha(), 0)
+            # Verify festive pine-green mousepad pixel renders visibly
+            pad_px = img.pixelColor(int(round(state.layout.mouse_base_cx - 28)), int(round(state.layout.mouse_base_cy)))
+            self.assertGreater(pad_px.alpha(), 240)
+            self.assertGreater(pad_px.green(), pad_px.red())
+
 
 if __name__ == "__main__":
     unittest.main()

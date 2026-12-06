@@ -133,9 +133,9 @@ class ShibaV2Renderer:
         self._draw_skin_body(painter, state, desc, rig)
 
         # 2. Compact Keyboard, Kawaii Desk Mousepad & Plump Wireless Mouse
-        self._draw_keyboard(painter, state, outline_ink)
+        self._draw_keyboard(painter, state, desc, outline_ink)
         self._draw_mousepad(painter, state, desc, outline_ink)
-        self._draw_mouse(painter, state, outline_ink)
+        self._draw_mouse(painter, state, desc, outline_ink)
 
         # 3. Articulated Sleeve Arms (kemonomimi) or Short Chubby Slapping Paws (classic Shiba)
         if not hide_slap_paws:
@@ -275,8 +275,15 @@ class ShibaV2Renderer:
 
             painter.restore()
 
-    def _draw_keyboard(self, painter: QPainter, state: ShibaV2State, outline_ink: QColor) -> None:
+    def _draw_keyboard(
+        self,
+        painter: QPainter,
+        state: ShibaV2State,
+        desc: SkinDescriptor,
+        outline_ink: QColor,
+    ) -> None:
         layout = state.layout
+        is_xmas = desc.keyboard_theme == "christmas"
         tl = QPointF(layout.kb_center_x - layout.kb_top_w * 0.5, layout.kb_top_y)
         tr = QPointF(layout.kb_center_x + layout.kb_top_w * 0.5, layout.kb_top_y)
         br = QPointF(layout.kb_center_x + layout.kb_bot_w * 0.5, layout.kb_bottom_y)
@@ -293,45 +300,78 @@ class ShibaV2Renderer:
             ]
         )
         painter.setPen(QPen(outline_ink, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        painter.setBrush(QColor("#D5C7B4"))
+        painter.setBrush(QColor("#2B593D") if is_xmas else QColor("#D5C7B4"))
         painter.drawPolygon(chassis_lip)
 
         deck_poly = QPolygonF([tl, tr, br, bl])
         deck_grad = QLinearGradient(tl.x(), tl.y(), bl.x(), bl.y())
-        deck_grad.setColorAt(0.0, QColor("#F6EFE3"))
-        deck_grad.setColorAt(1.0, QColor("#E7DBC8"))
+        if is_xmas:
+            deck_grad.setColorAt(0.0, QColor("#FAF5EA"))
+            deck_grad.setColorAt(1.0, QColor("#E9DEC8"))
+        else:
+            deck_grad.setColorAt(0.0, QColor("#F6EFE3"))
+            deck_grad.setColorAt(1.0, QColor("#E7DBC8"))
         painter.setBrush(QBrush(deck_grad))
         painter.drawPolygon(deck_poly)
 
         for spec in layout.ordered_keys:
             glow = state.key_press_glow.get(spec.code, 0.0)
-            self._draw_keycap(painter, spec, glow, outline_ink)
+            self._draw_keycap(painter, spec, glow, outline_ink, keyboard_theme=desc.keyboard_theme)
 
         painter.restore()
 
-    def _draw_keycap(self, painter: QPainter, spec: KeyCapSpec, glow: float, outline_ink: QColor) -> None:
+    def _draw_keycap(
+        self,
+        painter: QPainter,
+        spec: KeyCapSpec,
+        glow: float,
+        outline_ink: QColor,
+        keyboard_theme: str = "classic",
+    ) -> None:
         press_y = 1.8 * glow
         half_tw = spec.top_w * 0.5
         half_bw = spec.bot_w * 0.5
         y0 = spec.cy - spec.h * 0.5 + press_y
         y1 = spec.cy + spec.h * 0.5 + press_y * 0.35
+        is_xmas = keyboard_theme == "christmas"
 
-        if glow > 0.08:
-            top_color = QColor("#FFB638") if glow > 0.6 else QColor("#FFDC82")
-            skirt_color = QColor("#D47B18")
-            border_color = outline_ink
-        elif spec.accent == "warm":
-            top_color = QColor("#FFCC66")
-            skirt_color = QColor("#D69B38")
-            border_color = QColor("#543A22")
-        elif spec.accent == "mod":
-            top_color = QColor("#E6DDD0")
-            skirt_color = QColor("#BFB4A3")
-            border_color = QColor("#594B3E")
+        legend_color = QColor("#4A3828") if glow < 0.5 else QColor("#2D1504")
+        if is_xmas:
+            if glow > 0.08:
+                top_color = QColor("#FFD046") if glow > 0.6 else QColor("#FFE796")
+                skirt_color = QColor("#C68914")
+                border_color = outline_ink
+            elif spec.accent == "warm":
+                top_color = QColor("#D94238")
+                skirt_color = QColor("#9E2821")
+                border_color = QColor("#4D1815")
+                legend_color = QColor("#FFF9EE")
+            elif spec.accent == "mod":
+                top_color = QColor("#3A7A52")
+                skirt_color = QColor("#255437")
+                border_color = QColor("#1C3D28")
+                legend_color = QColor("#F8F4E8")
+            else:
+                top_color = QColor("#FFFDF8")
+                skirt_color = QColor("#D6CDBE")
+                border_color = QColor("#574A3E")
         else:
-            top_color = QColor("#FFFDF8")
-            skirt_color = QColor("#D1C6B6")
-            border_color = QColor("#5E5043")
+            if glow > 0.08:
+                top_color = QColor("#FFB638") if glow > 0.6 else QColor("#FFDC82")
+                skirt_color = QColor("#D47B18")
+                border_color = outline_ink
+            elif spec.accent == "warm":
+                top_color = QColor("#FFCC66")
+                skirt_color = QColor("#D69B38")
+                border_color = QColor("#543A22")
+            elif spec.accent == "mod":
+                top_color = QColor("#E6DDD0")
+                skirt_color = QColor("#BFB4A3")
+                border_color = QColor("#594B3E")
+            else:
+                top_color = QColor("#FFFDF8")
+                skirt_color = QColor("#D1C6B6")
+                border_color = QColor("#5E5043")
 
         skirt_offset = 1.9 * (1.0 - 0.65 * glow)
         skirt_poly = QPolygonF(
@@ -371,7 +411,7 @@ class ShibaV2Renderer:
             if not br.isEmpty():
                 painter.translate(-br.center().x(), -br.center().y())
                 painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor("#4A3828") if glow < 0.5 else QColor("#2D1504"))
+                painter.setBrush(legend_color)
                 painter.drawPath(text_path)
             painter.restore()
 
@@ -493,10 +533,17 @@ class ShibaV2Renderer:
 
         painter.restore()
 
-    def _draw_mouse(self, painter: QPainter, state: ShibaV2State, outline_ink: QColor) -> None:
+    def _draw_mouse(
+        self,
+        painter: QPainter,
+        state: ShibaV2State,
+        desc: SkinDescriptor,
+        outline_ink: QColor,
+    ) -> None:
         """Draw plump cartoon wireless mouse gliding smoothly atop the desk mousepad."""
         mx, my = state.current_mouse_center()
         w, h = 32.0, 42.0
+        is_xmas = desc.keyboard_theme == "christmas"
 
         painter.save()
         base_rect = QRectF(mx - w * 0.5, my - h * 0.5 + 3.0, w, h)
@@ -510,6 +557,7 @@ class ShibaV2Renderer:
 
         # Mouse faces the character (rotated 180°): rear palm dome is at TOP under the character's paw,
         # while front click buttons & scroll wheel sit at BOTTOM facing forward toward the viewer!
+        click_highlight = QColor("#E34B40") if is_xmas else QColor("#FFB638")
         if state.mouse_left_down:
             # Character's left-click button is on the viewer's RIGHT half of the front (lower) mouse body
             lp = QPainterPath()
@@ -518,7 +566,7 @@ class ShibaV2Renderer:
             lp.lineTo(mx + 0.5, my + 1.5)
             lp.closeSubpath()
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#FFB638"))
+            painter.setBrush(click_highlight)
             painter.drawPath(lp)
 
         if state.mouse_right_down:
@@ -529,14 +577,17 @@ class ShibaV2Renderer:
             rp.lineTo(mx - 0.5, my + 1.5)
             rp.closeSubpath()
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#FFB638"))
+            painter.setBrush(click_highlight)
             painter.drawPath(rp)
 
         painter.setPen(QPen(outline_ink, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawLine(QPointF(mx - 14.2, my + 1.5), QPointF(mx + 14.2, my + 1.5))
         painter.drawLine(QPointF(mx, my + 1.5), QPointF(mx, my + h * 0.5 - 1.8))
 
-        wheel_col = QColor("#FF9100") if (state.wheel_pulse > 0.1 or state.mouse_middle_down) else QColor("#6E5D4F")
+        if is_xmas:
+            wheel_col = QColor("#FFD046") if (state.wheel_pulse > 0.1 or state.mouse_middle_down) else QColor("#CC3B32")
+        else:
+            wheel_col = QColor("#FF9100") if (state.wheel_pulse > 0.1 or state.mouse_middle_down) else QColor("#6E5D4F")
         wheel_off = 1.4 * state.wheel_dir * state.wheel_pulse
         painter.setPen(QPen(outline_ink, 1.2))
         painter.setBrush(wheel_col)

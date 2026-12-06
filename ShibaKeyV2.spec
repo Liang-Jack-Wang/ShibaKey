@@ -24,6 +24,7 @@ for pack_dir in sorted(p for p in SKINS_DIR.iterdir() if p.is_dir() and not p.na
 excludes = [
     "build_assets",
     "build_kemonomimi_skins",
+    "build_christmas_shiba_skin",
     "numpy",
     "scipy",
     "skimage",

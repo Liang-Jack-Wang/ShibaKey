@@ -1,0 +1,63 @@
+{
+  "id": "christmas_shiba",
+  "label": "经典黄柴 · 圣诞限定",
+  "coat": "red",
+  "eye_mode": "classic",
+  "arm_mode": "paw",
+  "ink_color": "#28160D",
+  "mousepad_color": "#2C5E40",
+  "mousepad_trim_color": "#F7E4B6",
+  "keyboard_theme": "christmas",
+  "tray_crop_box": [
+    0.06,
+    0.0,
+    0.88,
+    0.56
+  ],
+  "assets": {
+    "body_happy": "body_happy.png",
+    "body_eyeless": "body_eyeless.png",
+    "paw_down": "paw_down.png",
+    "paw_up": "paw_up.png",
+    "tail": "tail.png"
+  },
+  "rig": {
+    "shiba_x": 84.0,
+    "shiba_y": 4.0,
+    "shiba_w": 210.0,
+    "shiba_h": 278.0,
+    "pivot": [
+      206.0,
+      250.0
+    ],
+    "left_eye": [
+      184.29,
+      96.13
+    ],
+    "right_eye": [
+      235.39,
+      83.32
+    ],
+    "head_tilt_deg": -14.07,
+    "eye_scale": 0.96,
+    "pet_head": [
+      209.82,
+      87.72
+    ],
+    "pet_rx": 68.0,
+    "pet_ry": 60.0,
+    "left_wrist": [
+      177.69,
+      232.81
+    ],
+    "right_wrist": [
+      243.31,
+      231.45
+    ],
+    "tail_pivot": [
+      117.49,
+      223.11
+    ],
+    "paw_scale": 1.0
+  }
+}

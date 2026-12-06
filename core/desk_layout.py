@@ -66,6 +66,7 @@ class SkinDescriptor:
     ink_color: str = "#18120E"
     mousepad_color: str = "#8B6B55"
     mousepad_trim_color: str = "#F3E3D0"
+    keyboard_theme: str = "classic"
     supports_idle_snack: bool = False
     tray_crop_box: tuple[float, float, float, float] = (0.14, 0.0, 0.78, 0.56)
     assets_dir: str | None = None  # None -> shared shiba_pet_v2/assets, else the skin pack folder
@@ -147,6 +148,7 @@ def _parse_skin_pack(pack_dir: Path) -> SkinDescriptor | None:
     arm_style = dict(raw_arm_style) if isinstance(raw_arm_style, dict) else {}
     mousepad_color = str(raw.get("mousepad_color") or "#8B6B55").strip() or "#8B6B55"
     mousepad_trim_color = str(raw.get("mousepad_trim_color") or "#F3E3D0").strip() or "#F3E3D0"
+    keyboard_theme = str(raw.get("keyboard_theme") or "classic").strip().lower() or "classic"
     crop = raw.get("tray_crop_box")
     tray_crop = (0.14, 0.0, 0.78, 0.56)
     if isinstance(crop, (list, tuple)) and len(crop) == 4 and all(isinstance(v, (int, float)) for v in crop):
@@ -172,6 +174,7 @@ def _parse_skin_pack(pack_dir: Path) -> SkinDescriptor | None:
         ink_color=str(raw.get("ink_color") or "#18120E"),
         mousepad_color=mousepad_color,
         mousepad_trim_color=mousepad_trim_color,
+        keyboard_theme=keyboard_theme,
         supports_idle_snack=bool(raw.get("idle_snack", snack is not None)) and snack is not None,
         tray_crop_box=tray_crop,
         assets_dir=str(pack_dir),
